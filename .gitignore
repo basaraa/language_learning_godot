@@ -14,3 +14,19 @@ export_credentials.cfg
 .mono/
 data_*/
 mono_crash.*.json
+
+# Local synthesis files, Android Gradle template and exports.
+/assets/audio/ja/*.mp3*
+/assets/audio/kotoba.tmp
+/addons/godot_llm/
+/android/
+/exported/
+*.gguf
+/llama.log
+/llava.log
+/tools/*
+!/tools/daily_lesson.py
+!/tools/generate_audio.py
+!/tools/start_daily_quiz.py
+/data/daily/kotoba-*/
+tools/
