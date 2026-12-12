@@ -51,6 +51,8 @@ func _ready() -> void:
 				profile.settings.merge(saved.settings, true)
 			else:
 				profile[key] = saved[key]
+	if not saved.has("pending_mistakes"):
+		_restore_pending_mistakes(saved.get("mistakes", {}))
 	if profile.settings.language not in ["sk", "en"]:
 		profile.settings.language = _defaults().settings.language
 	_remove_retired_models()
@@ -91,7 +93,7 @@ func _defaults() -> Dictionary:
 			"script": "romaji",
 			"dark": DisplayServer.is_dark_mode_supported() and DisplayServer.is_dark_mode(),
 		},
-		"custom": {}, "hidden": {}, "reviews": {}, "mistakes": {}, "sessions": [], "game_best": 0.0, "train_best": 0.0,
+		"custom": {}, "hidden": {}, "reviews": {}, "pending_mistakes": {}, "sessions": [], "game_best": 0.0, "train_best": 0.0,
 	}
 
 
@@ -374,7 +376,9 @@ func review(id: String, correct: bool, kind: String = "choice", reverse: bool = 
 	var days: int = intervals[mini(int(item.streak), 5)] if correct else 1
 	item.next = int(Time.get_unix_time_from_system()) + days * DAY
 	profile.reviews[id] = item
-	if not correct:
+	if correct:
+		profile.pending_mistakes.erase(id)
+	else:
 		_remember_mistake(id, kind, reverse)
 	save()
 
@@ -386,17 +390,30 @@ func mark_mistake(id: String, kind: String) -> void:
 
 func _remember_mistake(id: String, kind: String, reverse: bool) -> void:
 	var today := Time.get_date_string_from_system()
-	var mistakes: Dictionary = profile.mistakes.get_or_add(today, {})
-	mistakes[id] = {"kind": kind, "reverse": reverse}
+	var previous: Dictionary = profile.pending_mistakes.get(id, {})
+	profile.pending_mistakes[id] = {"kind": kind, "reverse": reverse, "date": previous.get("date", today)}
 
 
-func record(mode: String, score: int, total: int, points: int = 0) -> void:
-	profile.sessions.push_front({
+func _restore_pending_mistakes(mistakes: Dictionary) -> void:
+	var dates := mistakes.keys()
+	dates.sort()
+	for date: String in dates:
+		for id: String in mistakes[date]:
+			if int(profile.reviews.get(id, {}).get("streak", 0)) > 0:
+				continue
+			var attempt: Dictionary = mistakes[date][id].duplicate()
+			attempt.date = date
+			profile.pending_mistakes[id] = attempt
+
+
+func record(mode: String, score: int, total: int, points: int = 0, results: Array = []) -> void:
+	var session := {
 		"mode": mode, "score": score, "total": total, "points": points,
 		"date": Time.get_date_string_from_system(),
-	})
-	if profile.sessions.size() > 200:
-		profile.sessions.resize(200)
+	}
+	if not results.is_empty():
+		session.results = results.duplicate(true)
+	profile.sessions.push_front(session)
 	if mode == "game":
 		profile.game_best = maxi(int(profile.game_best), points)
 	elif mode == "train":

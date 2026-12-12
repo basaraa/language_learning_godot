@@ -34,15 +34,14 @@ static func read_packs() -> Array[Dictionary]:
 	return lessons
 
 
-static func quiz(today: String, words: Array, mistakes: Dictionary, has_audio: Callable) -> Array:
+static func quiz(today: String, words: Array, pending_mistakes: Dictionary, has_audio: Callable) -> Array:
 	var previous := yesterday(today)
-	var repeat: Dictionary = mistakes.get(previous, {})
 	var fresh: Array = []
 	var due: Array = []
 	for word: Dictionary in words:
-		if repeat.has(word.id):
+		var attempt: Dictionary = pending_mistakes.get(word.id, {})
+		if not attempt.is_empty() and attempt.date < today:
 			var retry := word.duplicate()
-			var attempt: Dictionary = repeat[word.id]
 			var kind: String = attempt.get("kind", "choice")
 			if (kind == "listen" and not has_audio.call(word.id)) or (kind == "build" and word.get("tiles", []).size() < 2):
 				kind = "choice"

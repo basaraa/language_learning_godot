@@ -45,7 +45,7 @@ func start_daily() -> void:
 	if current.get("date") == date and current.get("has_today") == has_today:
 		return
 	rounds.erase("daily")
-	var items := DailyLesson.quiz(date, Store.words(), Store.profile.mistakes, Store.has_audio)
+	var items := DailyLesson.quiz(date, Store.words(), Store.profile.pending_mistakes, Store.has_audio)
 	if not items.is_empty():
 		_start("daily", items, 1, false)
 		rounds.daily.date = date
@@ -53,14 +53,14 @@ func start_daily() -> void:
 
 
 func _daily(parent: VBoxContainer) -> void:
-	app.heading("daily", Store.t("Dnešné a včerajšie nové položky a včerajšie chyby.",
-		"Today's and yesterday's new items, plus yesterday's mistakes."))
+	app.heading("daily", Store.t("Dnešné a včerajšie nové položky a chyby na zopakovanie.",
+		"New items from today and yesterday, plus mistakes you still need to review."))
 	var today := Time.get_date_string_from_system()
 	if rounds.get("daily", {}).get("date") == today:
 		_round("daily", parent)
 		return
 	rounds.erase("daily")
-	var available := DailyLesson.quiz(today, Store.words(), Store.profile.mistakes, Store.has_audio)
+	var available := DailyLesson.quiz(today, Store.words(), Store.profile.pending_mistakes, Store.has_audio)
 	if available.is_empty():
 		_message(parent, Store.t("Na dnes tu ešte nie sú žiadne otázky.", "There are no questions for today yet."))
 		return
@@ -448,7 +448,11 @@ func _assemble(parent: Node, round: Dictionary, word: Dictionary) -> void:
 				for index in word.tiles.size():
 					expected.append(_tile_reading(word, index))
 			var selected: Array = round.tiles.map(func(index: int) -> String: return round.bank[index][field])
-			_answer("daily", selected == expected)
+			var response := {
+				"romaji": " ".join(round.tiles.map(func(index: int) -> String: return round.bank[index].romaji)),
+				"hiragana": "".join(round.tiles.map(func(index: int) -> String: return round.bank[index].hiragana)),
+			}
+			_answer("daily", selected == expected, "", response)
 		, "primary")
 		check.disabled = round.tiles.is_empty()
 
@@ -516,12 +520,12 @@ func _typed(parent: Node, route: String, round: Dictionary, word: Dictionary) ->
 		for choice: String in str(word.romaji).split("/", false):
 			expected.append(Store.Japanese.normalize(choice))
 			expected.append(Store.Japanese.normalize(Store.Japanese.hiragana(choice)))
-		_answer(route, normalized in expected)
+		_answer(route, normalized in expected, "", {"typed": value})
 	entry.text_submitted.connect(submit)
 	ui.button(parent, Store.t("Skontrolovať odpoveď", "Check answer"), func(): submit.call(entry.text), "primary")
 
 
-func _answer(route: String, correct: bool, selected: String = "") -> void:
+func _answer(route: String, correct: bool, selected: String = "", response: Dictionary = {}) -> void:
 	var round: Dictionary = rounds[route]
 	if round.answered:
 		return
@@ -534,10 +538,16 @@ func _answer(route: String, correct: bool, selected: String = "") -> void:
 	var kind: String = word.get("exercise", "listen" if route == "game" else "choice")
 	Store.review(word.id, correct, kind, round.reverse)
 	round.score += int(correct)
-	round.results.append({"id": word.id, "reply": word.get("reply", {}).get("id", ""), "correct": correct})
+	round.results.append({
+		"id": word.id, "reply": word.get("reply", {}).get("id", ""), "correct": correct,
+		"kind": kind, "reverse": round.reverse, "selected": selected, "response": response,
+		"mode": round.mode,
+	})
 	round.streak = round.streak + 1 if correct else 0
 	if correct:
 		round.points += 100 + (round.streak - 1) * 25
+	if round.results.size() == round.words.size():
+		Store.record(route, round.score, round.words.size(), round.points if route == "game" else 0, round.results)
 	app.request_render()
 
 
@@ -549,9 +559,7 @@ func _advance(route: String) -> void:
 	round.heard = false
 	round.selected = ""
 	Store.stop_audio()
-	if round.index >= round.words.size():
-		Store.record(route, round.score, round.words.size(), round.points if route == "game" else 0)
-	else:
+	if round.index < round.words.size():
 		_next_choices(route)
 	_render_top()
 

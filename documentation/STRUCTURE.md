@@ -34,6 +34,6 @@ Pri úprave rozloženia prejdi úzke aj široké okno. Na úzkej obrazovke sú h
 
 Prepínač **Pridať otázky z rozhovoru** v teste vyhradí približne 30 % otázok na výber vhodnej japonskej odpovede. Uprednostní situácie z vybranej kategórie. Zadanie aj možnosti rešpektujú globálny zápis romaji/hiragana. Pri pridávaní situácie používaj ID existujúcich záznamov, súvisiace celé odpovede a len jednu významovo správnu možnosť.
 
-Plánovanie, príprava učiva a záznam včerajších chýb sú popísané v [DENNY_TEST.md](DENNY_TEST.md).
+Plánovanie, príprava učiva, opakovanie chýb a história dokončených testov sú popísané v [DENNY_TEST.md](DENNY_TEST.md).
 
 Android export je popísaný v [ANDROID.md](ANDROID.md). Preset zahŕňa `data/*.json` aj `assets/audio/*.pak`.

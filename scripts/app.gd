@@ -25,6 +25,7 @@ const NAV := {
 	"train": ["Vlak viet", "Sentence Express", "game"],
 	"audio": ["Nahrávky", "Recordings", "headphones"],
 	"progress": ["Pokrok", "Progress", "chart"],
+	"session": ["Výsledok testu", "Test result", "chart"],
 	"editor": ["Správa obsahu", "Manage content", "add"],
 	"more": ["Viac", "More", "more"],
 }
@@ -39,6 +40,7 @@ var root: Control
 var scroll: ScrollContainer
 var page: VBoxContainer
 var route := "home"
+var history_session: Dictionary = {}
 var compact := false
 var tiny := false
 var visual_width := 0.0
@@ -222,7 +224,7 @@ func _bottom_nav(parent: Node) -> void:
 	var active := route
 	if route in ["daily", "flash", "review", "exam", "train", "game", "audio"]:
 		active = "training"
-	elif route in ["categories", "grammar", "kana", "kanji", "verbs", "progress", "editor"]:
+	elif route in ["categories", "grammar", "kana", "kanji", "verbs", "progress", "session", "editor"]:
 		active = "more"
 	for destination: String in ["home", "vocabulary", "training", "more"]:
 		var tab := ui.button(row, "", func(): go(destination), "selected" if active == destination else "ghost")
@@ -255,6 +257,7 @@ func _show_route() -> void:
 		"train":
 			sentence_train.show(page)
 		"progress": _progress()
+		"session": _show_session()
 		"editor": editor.show(page)
 
 
@@ -387,8 +390,62 @@ func _progress() -> void:
 	if Store.profile.sessions.is_empty():
 		ui.label(card, Store.t("Po prvom tréningu sa tu zobrazí výsledok.", "Your first result will appear here after you finish a session."), 15, ui.c.dim)
 	for session: Dictionary in Store.profile.sessions:
+		if session.has("results") or session.mode in ["daily", "exam"]:
+			var title := "%s  ·  %s  ·  %d / %d" % [name_for(session.mode), session.date, session.score, session.total]
+			var open := ui.button(card, title, func():
+				history_session = session
+				go("session")
+			)
+			open.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			continue
 		var line := ui.h(card)
 		ui.label(line, name_for(session.mode), 15, ui.c.ink, true, false)
 		ui.space(line, 0, true)
 		ui.label(line, "%d / %d" % [session.score, session.total], 14, ui.c.accent, true, false)
 		ui.label(line, session.date, 13, ui.c.dim, false, false)
+
+
+func _show_session() -> void:
+	heading("session", "%s  ·  %s  ·  %d / %d" % [
+		name_for(history_session.mode), history_session.date, history_session.score, history_session.total,
+	])
+	ui.button(page, Store.t("Späť na históriu", "Back to history"), func(): go("progress"), "ghost")
+	if not history_session.has("results"):
+		ui.label(page, Store.t("Pri tomto teste sa uložilo iba skóre.", "Only the score was saved for this test."), 15, ui.c.dim)
+		return
+	var number := 0
+	for result: Dictionary in history_session.results:
+		var word: Dictionary = Store.word_index.get(result.id, {})
+		var reply: String = result.reply
+		if word.is_empty() or (not reply.is_empty() and not Store.word_index.has(reply)):
+			continue
+		number += 1
+		_show_session_answer(number, result, word)
+	if number == 0:
+		ui.label(page, Store.t("Otázky z tohto testu už v slovníku nie sú.", "The questions in this test are no longer in the dictionary."), 15, ui.c.dim)
+
+
+func _show_session_answer(number: int, result: Dictionary, word: Dictionary) -> void:
+	var correct: bool = result.correct
+	var card := ui.v(ui.panel(page, ui.c.tint if correct else ui.c.warm, 13), 5)
+	var status := Store.t("Správne", "Correct") if correct else Store.t("Nesprávne", "Incorrect")
+	ui.label(card, "%d. %s" % [number, status], 15, ui.c.accent if correct else ui.c.coral, true)
+
+	var reply: String = result.reply
+	var solution: Dictionary = Store.word_index[reply] if not reply.is_empty() else word
+	var answer_in_japanese: bool = result.reverse or result.kind == "build" or not reply.is_empty()
+	var prompt_in_japanese: bool = (not result.reverse and result.kind != "build") or not reply.is_empty()
+	if result.kind == "listen":
+		library.sound(card, word.id, true)
+	else:
+		ui.label(card, Store.japanese(word) if prompt_in_japanese else Store.localized(word), 19, ui.c.ink, true)
+
+	var selected: Dictionary = Store.word_index.get(result.selected, {})
+	var response: Dictionary = result.response
+	var given: String = response.get("typed", response.get(Store.script_mode, ""))
+	if not selected.is_empty():
+		given = Store.japanese(selected) if answer_in_japanese else Store.localized(selected)
+	if not given.is_empty() and not correct:
+		ui.label(card, Store.t("Tvoja odpoveď · %s", "Your answer · %s") % given, 15, ui.c.coral)
+	var expected := Store.japanese(solution) if answer_in_japanese else Store.localized(solution)
+	ui.label(card, Store.t("Správna odpoveď · %s", "Correct answer · %s") % expected, 15, ui.c.ink)
